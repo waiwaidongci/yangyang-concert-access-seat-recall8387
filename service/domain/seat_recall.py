@@ -4,7 +4,8 @@ from dataclasses import dataclass
 import math
 
 from ..codec import payload_hash
-from . import seat_blocks as collection, allocation_rules as constraints, access_preferences as policy
+from . import (seat_blocks as collection, allocation_rules as constraints,
+               access_preferences as policy, elevator_routes as elevators)
 
 
 @dataclass
@@ -56,13 +57,19 @@ def evaluate(db, data, only=None, reservation=None):
             excluded.append({"key": record["key"], "reason": "not_recalled"})
             continue
         score, proof = evidence
+        if score is None:
+            excluded.append({"key": record["key"], "reason": proof})
+            continue
         if not math.isfinite(score):
             raise ValueError("Candidate score must be finite")
+        elevator = proof["elevator"]
         hits.append({
             "key": record["key"], "revision": record["revision"],
             "policy_version": active["version"], "activation": active["activation"],
             "control_version": control["control_version"], "score": round(score, 12),
-            "proof": proof, "token": ticket(active, record, control, query, proof),
+            "elevator_plan": elevator["plan_version"],
+            "elevator": elevator["route"], "proof": proof,
+            "token": ticket(active, record, control, query, proof),
         })
     hits.sort(key=lambda row: (-row["score"], row["key"]))
     return Evaluation(query, active, hits, excluded, len(records))
@@ -182,6 +189,17 @@ def match_live(db, record, control, query, settings):
     else:
         chosen = query["reservation"]["seats"]
         candidates = [chosen] if set(chosen) <= set(available) else []
+    reservation = query["reservation"] or {}
+    receipt = reservation.get("receipt")
+    held = reservation.get("route") or {}
+    recommendation = elevators.recommend(
+        db, query["channel"], source["performance"], source["section"],
+        query["wheelchairs"], query["day"], receipt=receipt,
+        reserved=held.get("route"),
+    )
+    if (recommendation["configured"] and query["wheelchairs"] > 0
+            and recommendation["route"] is None):
+        return None, recommendation["reason"] or "no_route"
     for group in candidates:
         kinds = Counter(seats[member]["kind"] for member in group)
         if (kinds["wheelchair"] != query["wheelchairs"] or kinds["hearing"] < query["hearing"]
@@ -195,5 +213,6 @@ def match_live(db, record, control, query, settings):
         )
         return score, {"performance": source["performance"],
                        "section": source["section"], "seats": list(group),
-                       "facility_counts": dict(kinds), "route_distance": source["distance"]}
+                       "facility_counts": dict(kinds), "route_distance": source["distance"],
+                       "elevator": recommendation}
     return None

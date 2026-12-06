@@ -1,5 +1,6 @@
 """Register concert access seat recall business actions."""
-from . import access_preferences, seat_blocks, allocation_rules, seat_recall, seat_holds
+from . import (access_preferences, seat_blocks, allocation_rules, seat_recall,
+               seat_holds, elevator_routes)
 
 
 def configure(db):
@@ -7,6 +8,7 @@ def configure(db):
     seat_blocks.configure(db)
     allocation_rules.configure(db)
     seat_holds.configure(db)
+    elevator_routes.configure(db)
 
 
 ACTIONS = {
@@ -23,13 +25,17 @@ ACTIONS = {
     "seat-rules": allocation_rules.read,
     "seat-rules-history": allocation_rules.history,
     "seat-rule-coverage": allocation_rules.inspect,
+    "publish-elevator-plan": elevator_routes.publish,
+    "elevator-plan": elevator_routes.read,
+    "elevator-plan-history": elevator_routes.history,
     "find-accessible-seats": seat_recall.search,
     "explain-seat-block": seat_recall.explain,
     "compare-seat-days": seat_recall.compare,
     "hold-access-seats": seat_holds.issue,
     "access-hold-status": seat_holds.status,
     "release-access-hold": seat_holds.cancel,
+    "validate-access-leg": seat_holds.validate,
     "access-hold-history": seat_holds.history,
     "audit-accessibility": allocation_rules.accessibility_audit,
 }
-REPLAY_ACTIONS = ('stage-access-preferences', 'activate-access-preferences', 'ingest-seat-block', 'publish-seat-rules')
+REPLAY_ACTIONS = ('stage-access-preferences', 'activate-access-preferences', 'ingest-seat-block', 'publish-seat-rules', 'publish-elevator-plan')

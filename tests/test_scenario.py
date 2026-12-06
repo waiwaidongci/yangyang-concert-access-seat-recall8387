@@ -23,6 +23,15 @@ class OperatorScenario(unittest.TestCase):
         self.assertTrue(app.recent_actions())
         self.assertTrue(all(step.action in ACTIONS for step in steps))
 
+    def test_elevator_demo_recommends_and_holds_a_route(self):
+        app = Application(self.path, configure, ACTIONS)
+        results = play(app, load_steps("fixtures/elevator-demo.json"))
+        self.assertEqual(results["passed"], 11)
+        held = results["steps"][8]["result"]
+        self.assertEqual(held["result"]["reservation"]["route"]["route"], "main-early")
+        usage = results["steps"][9]["result"]["trip_usage"]
+        self.assertEqual((usage["E1"]["used"], usage["E2"]["used"]), (1, 1))
+
     def test_cli_returns_json_even_for_action_errors(self):
         first_step = load_steps("fixtures/demo.json")[0]
         completed = subprocess.run(

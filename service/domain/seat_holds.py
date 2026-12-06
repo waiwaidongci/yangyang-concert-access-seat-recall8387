@@ -4,7 +4,8 @@ import secrets
 
 from ..codec import encode, payload_hash
 from ..errors import ServiceError
-from . import seat_blocks as collection, access_preferences as policy, seat_recall as recall
+from . import (seat_blocks as collection, access_preferences as policy,
+               seat_recall as recall, elevator_routes as elevators)
 
 
 def configure(db):
@@ -63,8 +64,16 @@ def recheck(db, row, day):
         # A retired facet or synonym can make a previously valid query inadmissible.
         current = None
     previous = json.loads(row["result"])["versions"]
-    if current is None or any(current[key] != previous[key] for key in previous):
+    comparison = [key for key in previous if key != "elevator_plan"]
+    if current is None or any(current[key] != previous[key] for key in comparison):
         return "stale"
+    if current.get("elevator_plan") != previous.get("elevator_plan"):
+        return "stale"
+    routed = json.loads(row["result"])["reservation"].get("route")
+    if routed is not None:
+        live = current.get("elevator")
+        if live is None or live["route"] != routed["route"] or live["legs"] != routed["legs"]:
+            return "stale"
     return "issued" if downstream_current(row, day) else "expired"
 
 
@@ -89,12 +98,18 @@ def issue(db, data):
         if status != "issued":
             raise ServiceError(409, "receipt_" + status, "Start a new downstream request")
         return render(row, status)
-    candidate = recall.explain(db, query)["result"]
-    if candidate is None or (token is not None and candidate["token"] != token):
+    report = recall.explain(db, query)
+    candidate = report["result"]
+    if candidate is None:
+        if report["reason"] == "route_capacity":
+            raise ServiceError(409, "route_capacity", "The recommended trip has no places left")
+        raise ServiceError(409, "candidate_stale", "Candidate no longer matches active versions and controls")
+    if token is not None and candidate["token"] != token:
         raise ServiceError(409, "candidate_stale", "Candidate no longer matches active versions and controls")
     result = deliver(db, query, candidate, options)
     version_keys = ("revision", "policy_version", "activation", "control_version")
     result["versions"] = {key: candidate[key] for key in version_keys}
+    result["versions"]["elevator_plan"] = candidate.get("elevator_plan")
     receipt = secrets.token_hex(16)
     db.execute(
         "INSERT INTO issuance(receipt,channel,key,client,client_ref,day,query,input_digest,result,token) "
@@ -102,6 +117,10 @@ def issue(db, data):
         (receipt, channel, key, client, client_ref, query["day"], encode(query),
          digest, encode(result), candidate["token"]),
     )
+    elevators.reserve(db, receipt, channel, candidate["proof"]["performance"],
+                      candidate.get("elevator_plan"), candidate.get("elevator"),
+                      candidate["proof"]["facility_counts"].get("wheelchair", 0),
+                      query["day"], result["reservation"]["until"])
     return render(lookup(db, channel, receipt))
 
 
@@ -118,7 +137,47 @@ def cancel(db, data):
     row = lookup(db, channel, receipt)
     if not row["cancelled"]:
         db.execute("UPDATE issuance SET cancelled=1 WHERE receipt=?", (receipt,))
+    release_unvalidated(db, receipt)
     return render(lookup(db, channel, receipt))
+
+
+def validate(db, data):
+    """Mark one boarded leg, or every remaining leg when no leg is named.
+
+    A validated leg keeps its wheelchair places after a later release, even
+    when the party leaves the rest of the journey unused.
+    """
+    channel = policy.channel_of(data)
+    receipt = policy.version_of(data["receipt"])
+    row = lookup(db, channel, receipt)
+    legs = timed_legs(db, channel, receipt)
+    if not legs:
+        raise ServiceError(409, "no_elevator_hold", "This receipt holds no elevator trips")
+    if data.get("day") is not None and policy.day_of(data["day"]) != row["day"]:
+        raise ValueError("day must match the issue date")
+    named = data.get("leg")
+    if named is not None:
+        trip = policy.version_of(named)
+        targets = [leg for leg in legs if leg["trip"] == trip and not leg["released"]]
+        if not targets:
+            raise ServiceError(404, "leg_unknown", "No active leg matches this trip")
+    else:
+        targets = [leg for leg in legs if not leg["released"] and not leg["validated"]]
+    validated = []
+    for leg in targets:
+        if not leg["validated"]:
+            db.execute("UPDATE trip_hold SET validated=1 WHERE receipt=? AND sequence=?",
+                       (receipt, leg["sequence"]))
+        validated.append(leg["trip"])
+    return {"receipt": receipt, "validated": validated,
+            "status": recheck(db, row, row["day"])}
+
+
+def release_unvalidated(db, receipt):
+    db.execute(
+        "UPDATE trip_hold SET released=1 WHERE receipt=? AND validated=0 AND released=0",
+        (receipt,),
+    )
 
 
 def history(db, data):
@@ -155,8 +214,25 @@ def deliver(db, query, candidate, options):
     if days < 1:
         raise ValueError("No hold time remains this calendar day")
     until = (day + timedelta(days=days)).isoformat()
-    return {"reservation": {"seats": proof["seats"], "until": until,
-                            "section": proof["section"], "performance": proof["performance"]}}
+    reservation = {"seats": proof["seats"], "until": until,
+                   "section": proof["section"], "performance": proof["performance"]}
+    route = candidate.get("elevator")
+    if route is not None:
+        reservation["route"] = {"route": route["route"], "legs": route["legs"],
+                                "arrival_buffer": route["arrival_buffer"],
+                                "transfers": route["transfers"]}
+        reservation["elevator_plan"] = candidate.get("elevator_plan")
+    return {"reservation": reservation}
+
+
+def timed_legs(db, channel, receipt):
+    """Return the held elevator legs for this receipt in boarding order."""
+    rows = db.execute(
+        "SELECT sequence,trip,day,until,validated,released FROM trip_hold "
+        "WHERE receipt=? AND channel=? ORDER BY sequence",
+        (receipt, channel),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def downstream_current(row, day):

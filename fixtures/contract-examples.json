@@ -172,6 +172,10 @@
     "access-hold-status",
     "release-access-hold",
     "access-hold-history",
-    "audit-accessibility"
+    "audit-accessibility",
+    "publish-elevator-plan",
+    "elevator-plan",
+    "elevator-plan-history",
+    "validate-access-leg"
   ]
 }

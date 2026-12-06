@@ -25,3 +25,19 @@
 | 19 | `ingest-seat-block` | admitted |
 | 20 | `find-accessible-seats` | total |
 | 21 | `access-hold-history` | 动作执行成功 |
+
+## 电梯路线演示
+
+`python3 -m service --db state/elevator.sqlite3 demo --scenario fixtures/elevator-demo.json`
+在同一份座图与座区规则之上发布电梯方案，再搜索并占座。
+
+| 步骤 | 动作 | 预期响应字段 |
+| --- | --- | --- |
+| 1–6 | 策略、座图、座区规则 | 同主演示前六步 |
+| 7 | `publish-elevator-plan` | version |
+| 8 | `find-accessible-seats` | total |
+| 9 | `hold-access-seats` | status, key |
+| 10 | `elevator-plan` | version, trip_usage |
+| 11 | `access-hold-history` | 动作执行成功 |
+
+搜索为 main 座区推荐换乘的早班路线 `main-early`（比起直达的 `D1` 多留到达缓冲）；占座后 `E1`、`E2` 各消耗一个轮椅名额。balcony 座区的 `balcony-shared` 也乘 `D1`，与 main 座区共享名额。

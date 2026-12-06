@@ -12,9 +12,11 @@
 │   ├── http_api.py          接收 HTTP 请求并返回业务动作的执行结果
 │   └── domain/              演出无障碍相邻座位的业务规则与数据操作
 │       ├── seat_recall.py   按无障碍需求召回可用的连座组合
+│       ├── elevator_routes.py 发布电梯方案、推荐路线并共享班次轮椅名额
 │       └── workflow.py      将业务动作名称映射到对应的处理函数
 ├── fixtures/                存放场景回放所需的 JSON 数据
-│   └── demo.json            按执行顺序列出演示动作、输入和预期结果
+│   ├── demo.json            按执行顺序列出演示动作、输入和预期结果
+│   └── elevator-demo.json   电梯路线发布、推荐与占位演示
 ├── tests/                   验证业务规则、HTTP 接口和场景回放
 ├── docs/                    HTTP 接口与运行维护说明，含业务场景示例
 ├── DOMAIN.md                说明业务背景、规则和边界条件
@@ -30,6 +32,7 @@ python3 --version
 python3 -m unittest
 python3 -m service actions
 python3 -m service --db state/demo.sqlite3 demo
+python3 -m service --db state/elevator.sqlite3 demo --scenario fixtures/elevator-demo.json
 python3 -m service --db state/demo.sqlite3 audit
 python3 -m service --db state/demo.sqlite3 serve
 ```

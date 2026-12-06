@@ -1,0 +1,137 @@
+[
+  {
+    "action": "stage-access-preferences",
+    "data": {
+      "version": "spring",
+      "settings": {
+        "sections": ["main", "balcony"],
+        "preferred": ["main"],
+        "wheelchair_boost": 9,
+        "hearing_boost": 2,
+        "route_distance_limit": 20
+      }
+    },
+    "expect": {"version": "spring"}
+  },
+  {
+    "action": "activate-access-preferences",
+    "data": {"version": "spring", "starts": "2026-10-01"},
+    "expect": {"activation": 1}
+  },
+  {
+    "action": "ingest-seat-block",
+    "data": {
+      "key": "SOURCE-71",
+      "revision": 1,
+      "data": {
+        "performance": "EVENING-19",
+        "section": "main",
+        "stage_rows": 8,
+        "distance": 12,
+        "seats": {
+          "A01": {"kind": "wheelchair", "neighbors": ["A02", "A03"]},
+          "A02": {"kind": "standard", "neighbors": ["A01", "A04"]},
+          "A03": {"kind": "hearing", "neighbors": ["A01", "A04"]},
+          "A04": {"kind": "standard", "neighbors": ["A02", "A03"]}
+        }
+      }
+    },
+    "expect": {"admitted": true}
+  },
+  {
+    "action": "ingest-seat-block",
+    "data": {
+      "key": "SOURCE-92",
+      "revision": 1,
+      "data": {
+        "performance": "EVENING-19",
+        "section": "balcony",
+        "stage_rows": 9,
+        "distance": 13,
+        "seats": {
+          "B01": {"kind": "wheelchair", "neighbors": ["B02", "B03"]},
+          "B02": {"kind": "standard", "neighbors": ["B01", "B04"]},
+          "B03": {"kind": "hearing", "neighbors": ["B01", "B04"]},
+          "B04": {"kind": "standard", "neighbors": ["B02", "B03"]}
+        }
+      }
+    },
+    "expect": {"admitted": true}
+  },
+  {
+    "action": "publish-seat-rules",
+    "data": {
+      "key": "SOURCE-71",
+      "version": 1,
+      "starts": "2026-10-02",
+      "config": {"open": true, "disabled": [], "groups": ["members", "public"],
+                 "show_date": "2026-10-25"}
+    },
+    "expect": {"control_version": 1}
+  },
+  {
+    "action": "publish-seat-rules",
+    "data": {
+      "key": "SOURCE-92",
+      "version": 1,
+      "starts": "2026-10-02",
+      "config": {"open": true, "disabled": [], "groups": ["members", "public"],
+                 "show_date": "2026-10-25"}
+    },
+    "expect": {"control_version": 1}
+  },
+  {
+    "action": "publish-elevator-plan",
+    "data": {
+      "performance": "EVENING-19",
+      "version": 1,
+      "starts": "2026-10-02",
+      "config": {
+        "show_start": "19:00",
+        "transfer_penalty": 10,
+        "trips": [
+          {"trip": "E1", "departs": "17:40", "arrives": "17:55", "wheelchairs": 2},
+          {"trip": "E2", "departs": "18:10", "arrives": "18:25", "wheelchairs": 2},
+          {"trip": "D1", "departs": "18:30", "arrives": "18:45", "wheelchairs": 1}
+        ],
+        "routes": [
+          {"route": "main-early", "section": "main", "legs": ["E1", "E2"], "transfer_minutes": 5},
+          {"route": "main-direct", "section": "main", "legs": ["D1"]},
+          {"route": "balcony-shared", "section": "balcony", "legs": ["D1"]}
+        ]
+      }
+    },
+    "expect": {"version": 1}
+  },
+  {
+    "action": "find-accessible-seats",
+    "data": {
+      "day": "2026-10-09",
+      "criteria": {"performance": "EVENING-19", "party": 2, "wheelchairs": 1,
+                   "hearing": 0, "group": "public"}
+    },
+    "expect": {"total": 2}
+  },
+  {
+    "action": "hold-access-seats",
+    "data": {
+      "day": "2026-10-09",
+      "criteria": {"performance": "EVENING-19", "party": 2, "wheelchairs": 1,
+                   "hearing": 0, "group": "public"},
+      "key": "SOURCE-71",
+      "client": "dispatch",
+      "client_ref": "lookup-931",
+      "hold_days": 2
+    },
+    "expect": {"status": "issued", "key": "SOURCE-71"}
+  },
+  {
+    "action": "elevator-plan",
+    "data": {"performance": "EVENING-19", "day": "2026-10-09"},
+    "expect": {"version": 1}
+  },
+  {
+    "action": "access-hold-history",
+    "data": {"client": "dispatch", "day": "2026-10-09"}
+  }
+]
